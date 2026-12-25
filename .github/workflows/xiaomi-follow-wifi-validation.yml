@@ -1,0 +1,30 @@
+name: Xiaomi follow-Wi-Fi validation
+on:
+  push:
+    branches: [ci/xiaomi-follow-wifi-validation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-core:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Rust stable
+        shell: pwsh
+        run: rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: rust
+          shared-key: xiaomi-wifi-pin-3.6.6
+          cache-bin: 'false'
+      - name: Test Wi-Fi takeover, hand-back, and Xiaomi persistence
+        shell: pwsh
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --locked -p nekodrop-core xiaomi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
