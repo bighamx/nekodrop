@@ -1,0 +1,68 @@
+name: Xiaomi Wi-Fi pin candidate
+on:
+  push:
+    branches: [ci/xiaomi-wifi-local-install]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: xiaomi-wifi-pin-candidate
+  cancel-in-progress: true
+jobs:
+  windows-client:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select stable Rust
+        run: |
+          rustup default stable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: rust
+          shared-key: xiaomi-wifi-pin-3.6.6
+          cache-bin: 'false'
+      - name: Verify patch whitespace
+        run: |
+          git diff HEAD~1 HEAD --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test Xiaomi regression and persistence paths
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --locked -p nekodrop-core xiaomi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build native client
+        run: |
+          cargo build --manifest-path rust/Cargo.toml --locked --release -p nekodrop-gpui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package client and provenance
+        run: |
+          New-Item -ItemType Directory -Path candidate -Force | Out-Null
+          Copy-Item -LiteralPath rust/target/release/nekodrop-gpui.exe -Destination candidate/nekodrop.exe
+          $exe = Get-Item -LiteralPath candidate/nekodrop.exe
+          if ($exe.VersionInfo.FileVersion -ne '3.6.6') { throw 'Unexpected client version' }
+          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  nekodrop.exe" | Set-Content -LiteralPath candidate/SHA256SUMS.txt -Encoding ascii
+          [ordered]@{
+            sourceCommit = $env:GITHUB_SHA
+            patchCommit = '4ad3ffb'
+            upstreamVersion = '3.6.6'
+            purpose = 'XiaomiInterface pin for dual-network local validation'
+            sha256 = $hash
+          } | ConvertTo-Json | Set-Content -LiteralPath candidate/provenance.json -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nekodrop-3.6.6-xiaomi-wifi-pin
+          path: candidate/*
+          retention-days: 7
+          if-no-files-found: error
+
