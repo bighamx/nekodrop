@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select stable Rust
         run: |
@@ -34,7 +35,7 @@ jobs:
           cache-bin: 'false'
       - name: Verify patch whitespace
         run: |
-          git diff HEAD~1 HEAD --check
+          git diff 9a9f1064595d9cea15edd8a284a3390e18b9c08d HEAD --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test Xiaomi regression and persistence paths
         run: |
